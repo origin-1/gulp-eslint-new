@@ -5,11 +5,12 @@ const util                                      = require('#util');
 const { createVinylFile, finishStream, isESLint9Supported, isESLint10Supported, noop } =
 require('./test-util');
 
-const { strict: assert }                        = require('assert');
+const { strict: assert }    = require('assert');
 // eslint-disable-next-line n/no-deprecated-api
-const { Domain }                                = require('domain');
-const { satisfies }                             = require('semver');
-const { Writable }                              = require('stream');
+const { Domain }            = require('domain');
+const PluginError           = require('plugin-error');
+const { satisfies }         = require('semver');
+const { Writable }          = require('stream');
 
 describe
 (
@@ -184,6 +185,41 @@ describe
             {
                 it
                 (
+                    'should return an object with prototype `PluginError.prototype`',
+                    () =>
+                    {
+                        const errors =
+                        [
+                            undefined,
+                            null,
+                            false,
+                            true,
+                            0,
+                            42,
+                            BigInt(42),
+                            '',
+                            'foo',
+                            Symbol('foo'),
+                            { },
+                            { message: 'foo' },
+                            { __proto__: null, message: 'foo' },
+                            ['foo'],
+                            noop,
+                            Error('foo'),
+                            TypeError('foo'),
+                            new PluginError('foo', 'bar'),
+                            new class extends PluginError { }('foo', 'bar'),
+                        ];
+                        for (const error of errors)
+                        {
+                            const pluginError = util.createPluginError(error);
+                            assert.equal(Object.getPrototypeOf(pluginError), PluginError.prototype);
+                        }
+                    },
+                );
+
+                it
+                (
                     'should provide a consistent string representation',
                     done =>
                     {
@@ -206,6 +242,143 @@ describe
                             },
                         )
                         .add(stream);
+                    },
+                );
+
+                it
+                (
+                    'should not fail if an error has no message',
+                    () =>
+                    {
+                        const error = Error();
+                        const pluginError = util.createPluginError(error);
+                        assert.equal(pluginError.message, 'Unknown Error');
+                        assert.equal(pluginError.stack, error.stack);
+                        assert.equal(pluginError.showStack, true);
+                    },
+                );
+
+                it
+                (
+                    'should not fail if an error object has no message',
+                    () =>
+                    {
+                        const pluginError = util.createPluginError({ fileName: 'foo.js' });
+                        assert.equal(pluginError.message, 'Unknown Error');
+                        assert.equal(pluginError.fileName, 'foo.js');
+                        assert.equal(pluginError.showStack, false);
+                        assert(!('stack' in pluginError));
+                    },
+                );
+
+                it
+                (
+                    'should not fail if an error is a falsy value',
+                    () =>
+                    {
+                        for (const error of [undefined, null, '', 0, false])
+                        {
+                            const pluginError = util.createPluginError(error);
+                            assert.equal(pluginError.message, 'Unknown Error');
+                            assert.equal(pluginError.showStack, false);
+                            assert(!('stack' in pluginError));
+                        }
+                    },
+                );
+
+                it
+                (
+                    'should show the stack trace only for Error objects',
+                    () =>
+                    {
+                        const error = TypeError('foo');
+                        error.code = 'E_FOO';
+                        {
+                            const pluginError = util.createPluginError(error);
+                            assert.equal(pluginError.name, 'TypeError');
+                            assert.equal(pluginError.message, 'foo');
+                            assert.equal(pluginError.code, 'E_FOO');
+                            assert.equal(pluginError.stack, error.stack);
+                            assert.equal(pluginError.showStack, true);
+                        }
+                        {
+                            const pluginError = util.createPluginError({ message: 'foo' });
+                            assert.equal(pluginError.showStack, false);
+                        }
+                        {
+                            const pluginError = util.createPluginError('foo');
+                            assert.equal(pluginError.showStack, false);
+                        }
+                        {
+                            // A plain object can still request a stack trace explicitly.
+                            const pluginError =
+                            util.createPluginError({ message: 'foo', showStack: true });
+                            assert.equal(pluginError.showStack, true);
+                        }
+                    },
+                );
+
+                it
+                (
+                    'should set the plugin name',
+                    () =>
+                    {
+                        {
+                            const error = Error('foo');
+                            error.plugin = 'bar';
+                            const pluginError = util.createPluginError(error);
+                            assert.equal(pluginError.plugin, 'bar');
+                            assert.equal(pluginError.message, 'foo');
+                        }
+                        {
+                            const pluginError =
+                            util.createPluginError({ message: 'foo', plugin: 'bar' });
+                            assert.equal(pluginError.plugin, 'bar');
+                        }
+                        {
+                            const pluginError = util.createPluginError(Error('foo'));
+                            assert.equal(pluginError.plugin, 'gulp-eslint-new');
+                        }
+                    },
+                );
+
+                it
+                (
+                    'should preserve `showStack`',
+                    () =>
+                    {
+                        const error = Error('foo');
+                        error.showStack = false;
+                        const pluginError = util.createPluginError(error);
+                        assert.equal(pluginError.message, 'foo');
+                        assert.equal(pluginError.showStack, false);
+                    },
+                );
+
+                it
+                (
+                    'should not fail if the `name` accessor of an error rejects other objects',
+                    () =>
+                    {
+                        // Like the `name` getter of a `DOMException`, this getter throws when it is
+                        // not called on the original error.
+                        const error = Error('foo');
+                        const prototype =
+                        {
+                            __proto__: Error.prototype,
+                            get name()
+                            {
+                                if (this !== error)
+                                    throw TypeError('Illegal invocation');
+                                return 'FooError';
+                            },
+                        };
+                        Object.setPrototypeOf(error, prototype);
+                        const pluginError = util.createPluginError(error);
+                        assert.equal(pluginError.name, 'FooError');
+                        assert.equal(pluginError.message, 'foo');
+                        assert.equal(pluginError.stack, error.stack);
+                        assert.equal(pluginError.showStack, true);
                     },
                 );
             },
@@ -358,6 +531,33 @@ describe
                             {
                                 assert(error.message, 'foo');
                                 assert(error.plugin, 'gulp-eslint-new');
+                                done();
+                            },
+                        )
+                        .end(createVinylFile('file.js', ''));
+                    },
+                );
+
+                it
+                (
+                    'should catch errors without a message in a file handler',
+                    done =>
+                    {
+                        util
+                        .createTransform
+                        (
+                            () =>
+                            {
+                                throw Error();
+                            },
+                        )
+                        .on
+                        (
+                            'error',
+                            error =>
+                            {
+                                assert.equal(error.message, 'Unknown Error');
+                                assert.equal(error.plugin, 'gulp-eslint-new');
                                 done();
                             },
                         )
