@@ -6,7 +6,7 @@ require('#util');
 const { createVinylDirectory, createVinylFile, finishStream }   = require('./test-util');
 const { strict: assert }                                        = require('assert');
 
-const { existsSync, mkdtempSync, readFileSync, rmdirSync, unlinkSync } =
+const { existsSync, promises: { mkdtemp, readFile, rmdir, stat, unlink, utimes, writeFile } } =
 require('fs');
 
 const gulpESLintNew                                             = require('gulp-eslint-new');
@@ -89,7 +89,7 @@ describe
             'should write a fixed file and pass all files through when the next stream is slow',
             async () =>
             {
-                const tmpDir = mkdtempSync(join(tmpdir(), 'gulp-eslint-new-'));
+                const tmpDir = await mkdtemp(join(tmpdir(), 'gulp-eslint-new-'));
                 const fixedFilePath = join(tmpDir, 'file0.js');
                 try
                 {
@@ -131,13 +131,58 @@ describe
                     testStream.end();
                     await finishStream(slowStream);
                     assert.deepEqual(actualFiles, files);
-                    assert.equal(readFileSync(fixedFilePath, 'utf8'), 'fixed');
+                    const fixedContents = await readFile(fixedFilePath, 'utf8');
+                    assert.equal(fixedContents, 'fixed');
                 }
                 finally
                 {
                     if (existsSync(fixedFilePath))
-                        unlinkSync(fixedFilePath);
-                    rmdirSync(tmpDir);
+                        await unlink(fixedFilePath);
+                    await rmdir(tmpDir);
+                }
+            },
+        );
+
+        it
+        (
+            'should update the modification time of a fixed file',
+            async () =>
+            {
+                const tmpDir = await mkdtemp(join(tmpdir(), 'gulp-eslint-new-'));
+                const filePath = join(tmpDir, 'file.js');
+                try
+                {
+                    await writeFile(filePath, 'unfixed');
+                    const originalTime = new Date(2000, 0, 1);
+                    await utimes(filePath, originalTime, originalTime);
+                    const file =
+                    new VinylFile
+                    (
+                        {
+                            base:       tmpDir,
+                            path:       filePath,
+                            contents:   Buffer.from('fixed'),
+                            stat:       await stat(filePath),
+                        },
+                    );
+                    file.eslint = { fixed: true };
+                    file._eslintInfo = { fix: true };
+                    const startTime = new Date();
+                    await finishStream(gulpESLintNew.fix().end(file));
+                    const fixedContents = await readFile(filePath, 'utf8');
+                    assert.equal(fixedContents, 'fixed');
+                    // Allow for file systems that store timestamps with a low resolution.
+                    startTime.setMilliseconds(0);
+                    const minExpectedMtime = startTime.getTime();
+                    const { mtimeMs } = await stat(filePath);
+                    assert(mtimeMs >= minExpectedMtime);
+                    assert(file.stat.mtime >= minExpectedMtime);
+                }
+                finally
+                {
+                    if (existsSync(filePath))
+                        await unlink(filePath);
+                    await rmdir(tmpDir);
                 }
             },
         );
