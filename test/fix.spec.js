@@ -189,6 +189,42 @@ describe
 
         it
         (
+            'should preserve the working directory of a fixed file',
+            async () =>
+            {
+                const tmpDir = await mkdtemp(join(tmpdir(), 'gulp-eslint-new-'));
+                const filePath = join(tmpDir, 'file.js');
+                try
+                {
+                    const file =
+                    new VinylFile
+                    (
+                        {
+                            cwd:        tmpDir,
+                            path:       filePath,
+                            contents:   Buffer.from('fixed'),
+                        },
+                    );
+                    file.eslint = { fixed: true };
+                    file._eslintInfo = { fix: true };
+                    await finishStream(gulpESLintNew.fix().end(file));
+                    const fixedContents = await readFile(filePath, 'utf8');
+                    assert.equal(fixedContents, 'fixed');
+                    assert.equal(file.cwd, tmpDir);
+                    assert.equal(file.base, tmpDir);
+                    assert.equal(file.path, filePath);
+                }
+                finally
+                {
+                    if (existsSync(filePath))
+                        await unlink(filePath);
+                    await rmdir(tmpDir);
+                }
+            },
+        );
+
+        it
+        (
             'should emit an error raised by the destination stream while idle',
             async () =>
             {
