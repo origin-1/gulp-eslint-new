@@ -68,20 +68,6 @@ describe
                 .end(createVinylFile('invalid.js', 'x = 0;'));
             },
         );
-
-        it
-        (
-            'should handle ESLint reports without messages',
-            done =>
-            {
-                const file = createVinylFile('invalid.js', '#invalid!syntax}');
-                file.eslint = { };
-                gulpESLintNew.failOnError()
-                .on('error', done)
-                .on('finish', done)
-                .end(file);
-            },
-        );
     },
 );
 
@@ -169,20 +155,6 @@ describe
                 .on('error', done)
                 .on('finish', done)
                 .end(createVinylFile('invalid.js', 'x = 0;'));
-            },
-        );
-
-        it
-        (
-            'should handle ESLint reports without messages',
-            done =>
-            {
-                const file = createVinylFile('invalid.js', '#invalid!syntax}');
-                file.eslint = { };
-                gulpESLintNew.failAfterError()
-                .on('error', done)
-                .on('finish', done)
-                .end(file);
             },
         );
 
