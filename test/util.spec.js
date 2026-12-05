@@ -107,7 +107,7 @@ describe
                     'should include nodeType in the message in ESLint 8.41 to 9',
                     () =>
                     {
-                        for (const version of ['8.41.0', '9.0.0'])
+                        for (const version of ['8.41.0', '9.39.5'])
                         {
                             const result =
                             util.createIgnoreResult
@@ -1028,13 +1028,9 @@ describe
                         async () =>
                         {
                             const eslintInfo = { eslint: new ESLint() };
-                            const formatter = await util.resolveFormatter(eslintInfo, 'compact');
-                            const text = await formatter.format(testResults);
-                            assert.equal
-                            (
-                                text.replace(/\x1b\[\d+m/g, ''),
-                                'foo: line 42, col 99, Warning - bar\n\n1 problem',
-                            );
+                            const formatter = await util.resolveFormatter(eslintInfo, 'json');
+                            const json = await formatter.format(testResults);
+                            assert.deepEqual(JSON.parse(json), testResults);
                         },
                     );
 
@@ -1176,6 +1172,32 @@ describe
                             const formatter = await util.resolveFormatter(eslintInfo, format);
                             const text = await formatter.format(expectedResults);
                             assert.equal(text, 'foo');
+                        },
+                    );
+
+                    it
+                    (
+                        'should pass results sorted by file path to a formatter function',
+                        async () =>
+                        {
+                            const eslintInfo = { cwd: process.cwd(), eslint: new ESLint() };
+                            const results =
+                            ['/b/file.js', '/a/file.js', '/c.js', '/a/FILE.js', '/a/b/file.js']
+                            .map(filePath => ({ filePath }));
+                            let actualFilePaths;
+                            const format =
+                            actualResults =>
+                            {
+                                actualFilePaths = actualResults.map(({ filePath }) => filePath);
+                                return 'foo';
+                            };
+                            const formatter = await util.resolveFormatter(eslintInfo, format);
+                            await formatter.format(results);
+                            assert.deepEqual
+                            (
+                                actualFilePaths,
+                                ['/a/FILE.js', '/a/b/file.js', '/a/file.js', '/b/file.js', '/c.js'],
+                            );
                         },
                     );
 

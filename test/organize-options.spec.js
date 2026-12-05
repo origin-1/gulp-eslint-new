@@ -70,22 +70,22 @@ describe
 
         it
         (
-            'should throw an error if the current version of ESLint does not support eslintrc ' +
-            'config with "configType" "eslintrc"',
+            'should not throw an error if the current version of ESLint does not support ' +
+            'eslintrc config',
             () =>
             {
-                assert.throws
+                assert.doesNotThrow
                 (() => organizeOptions({ [ESLINT_PKG]: 'eslint-10.0', configType: 'eslintrc' }));
             },
         );
 
         it
         (
-            'should throw an error if the current version of ESLint does not support flat config ' +
-            'with "configType" "flat"',
+            'should not throw an error if the current version of ESLint does not support flat ' +
+            'config',
             () =>
             {
-                assert.throws
+                assert.doesNotThrow
                 (() => organizeOptions({ [ESLINT_PKG]: 'eslint-8.0', configType: 'flat' }));
             },
         );
@@ -135,7 +135,12 @@ describe
                 assert.throws
                 (
                     () => organizeOptions({ configType: 'foo' }),
-                    ({ message }) => /\bconfigType\b/.test(message),
+                    ({ constructor, message }) =>
+                    {
+                        assert.equal(constructor, Error);
+                        assert.match(message, /\bconfigType\b/);
+                        return true;
+                    },
                 );
             },
         );
@@ -145,11 +150,15 @@ describe
             'should fail if "quiet" is not a valid value',
             () =>
             {
-                assert.throws
-                (
-                    () => organizeOptions({ quiet: 'foo' }),
-                    ({ message }) => /\bquiet\b/.test(message),
-                );
+                const predicate =
+                ({ constructor, message }) =>
+                {
+                    assert.equal(constructor, Error);
+                    assert.match(message, /\bquiet\b/);
+                    return true;
+                };
+                assert.throws(() => organizeOptions({ quiet: 'foo' }), predicate);
+                assert.throws(() => organizeOptions({ quiet: null }), predicate);
             },
         );
 
@@ -271,11 +280,15 @@ describe
             'should fail if "warnIgnored" is not a valid value',
             () =>
             {
-                assert.throws
-                (
-                    () => organizeOptions({ warnIgnored: 'foo' }),
-                    ({ message }) => /\bwarnIgnored\b/.test(message),
-                );
+                const predicate =
+                ({ constructor, message }) =>
+                {
+                    assert.equal(constructor, Error);
+                    assert.match(message, /\bwarnIgnored\b/);
+                    return true;
+                };
+                assert.throws(() => organizeOptions({ warnIgnored: 'foo' }), predicate);
+                assert.throws(() => organizeOptions({ warnIgnored: null }), predicate);
             },
         );
 

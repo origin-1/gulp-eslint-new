@@ -27,6 +27,9 @@ exports.isESLint10Supported = satisfies(process.versions.node, '^20.19.0 || ^22.
 
 exports.isESLint9Supported = satisfies(process.versions.node, '^18.18.0 || ^20.9.0 || >=21.1.0');
 
+exports.isESLintSupported =
+satisfies(process.versions.node, require('eslint/package.json').engines.node);
+
 // In some versions on Node.js, `assert.deepEqual(value, []);` does not throw an error if `value` is
 // undefined.
 // As a workaround, we will use `assert(isEmptyArray(value));`.
