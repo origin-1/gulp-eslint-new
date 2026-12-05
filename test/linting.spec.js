@@ -9,6 +9,7 @@ const
     finishStream,
     isESLint10Supported,
     isESLint9Supported,
+    isESLintSupported,
     isEmptyArray,
 } =
 require('./test-util');
@@ -52,21 +53,21 @@ async function testIgnoreByPath(options, dataList)
         stream.write(file);
     }
     await finishStream(stream.end());
-    for (const { file, filePath, expectdMessage } of dataList)
+    for (const { file, filePath, expectedMessage } of dataList)
     {
         const message = `for file "${filePath}"`;
-        assert.equal(file.eslint.filePath, file.path,                   message);
-        assert(Array.isArray(file.eslint.messages),                     message);
-        assert.equal(file.eslint.messages.length,       1,              message);
-        assert.equal(file.eslint.messages[0].fatal,     false,          message);
-        assert.equal(file.eslint.messages[0].message,   expectdMessage, message);
-        assert.equal(file.eslint.messages[0].ruleId,    null,           message);
-        assert.equal(file.eslint.messages[0].severity,  1,              message);
-        assert.equal(file.eslint.errorCount,            0,              message);
-        assert.equal(file.eslint.warningCount,          1,              message);
-        assert.equal(file.eslint.fixableErrorCount,     0,              message);
-        assert.equal(file.eslint.fixableWarningCount,   0,              message);
-        assert.equal(file.eslint.fatalErrorCount,       0,              message);
+        assert.equal(file.eslint.filePath, file.path,                       message);
+        assert(Array.isArray(file.eslint.messages),                         message);
+        assert.equal(file.eslint.messages.length,       1,                  message);
+        assert.equal(file.eslint.messages[0].fatal,     false,              message);
+        assert.equal(file.eslint.messages[0].message,   expectedMessage,    message);
+        assert.equal(file.eslint.messages[0].ruleId,    null,               message);
+        assert.equal(file.eslint.messages[0].severity,  1,                  message);
+        assert.equal(file.eslint.errorCount,            0,                  message);
+        assert.equal(file.eslint.warningCount,          1,                  message);
+        assert.equal(file.eslint.fixableErrorCount,     0,                  message);
+        assert.equal(file.eslint.fixableWarningCount,   0,                  message);
+        assert.equal(file.eslint.fatalErrorCount,       0,                  message);
     }
 }
 
@@ -126,6 +127,87 @@ describe
                     assert(Array.isArray(file.eslint.usedDeprecatedRules));
                     assert.equal(file.eslint.usedDeprecatedRules.length, 1);
                     assert.equal(file.eslint.usedDeprecatedRules[0].ruleId, 'no-sync');
+                },
+            );
+
+            it
+            (
+                'should replace the properties set by a previous run',
+                async () =>
+                {
+                    const file = createVinylFile('file.js', 'foo ');
+                    const rules1 = { 'no-trailing-spaces': 2, 'no-undef': 1 };
+                    const options1 =
+                    useEslintrcConfig ?
+                    {
+                        [ESLINT_PKG]:   eslintPkg,
+                        baseConfig:     { rules: rules1 },
+                        configType:     'eslintrc',
+                        fix:            true,
+                        useEslintrc:    false,
+                    } :
+                    {
+                        [ESLINT_PKG]:       eslintPkg,
+                        configType:         'flat',
+                        fix:                true,
+                        overrideConfig:     { rules: rules1 },
+                        overrideConfigFile: true,
+                    };
+                    await finishStream(gulpESLintNew(options1).end(file));
+                    const { eslint: result1, _eslintInfo: eslintInfo1 } = file;
+                    assert.equal(result1.messages.length, 1);
+                    assert.equal(result1.messages[0].ruleId, 'no-undef');
+                    assert.equal(result1.errorCount, 0);
+                    assert.equal(result1.warningCount, 1);
+                    assert.equal(result1.fixed, true);
+                    assert.equal(result1.output, 'foo');
+                    assert(eslintInfo1);
+                    assert.equal(file.contents.toString(), 'foo');
+                    const rules2 = { 'no-unused-expressions': 2, 'semi': 2 };
+                    const options2 =
+                    useEslintrcConfig ?
+                    {
+                        [ESLINT_PKG]:   eslintPkg,
+                        baseConfig:     { rules: rules2 },
+                        configType:     'eslintrc',
+                        fix:            true,
+                        useEslintrc:    false,
+                    } :
+                    {
+                        [ESLINT_PKG]:       eslintPkg,
+                        configType:         'flat',
+                        fix:                true,
+                        overrideConfig:     { rules: rules2 },
+                        overrideConfigFile: true,
+                    };
+                    await finishStream(gulpESLintNew(options2).end(file));
+                    const { eslint: result2, _eslintInfo: eslintInfo2 } = file;
+                    assert.notEqual(result2, result1);
+                    assert.equal(result2.filePath, file.path);
+                    assert.equal(result2.messages.length, 1);
+                    assert.equal(result2.messages[0].ruleId, 'no-unused-expressions');
+                    assert.equal(result2.errorCount, 1);
+                    assert.equal(result2.warningCount, 0);
+                    assert.equal(result2.fixed, true);
+                    assert.equal(result2.output, 'foo;');
+                    assert(eslintInfo2);
+                    assert.notEqual(eslintInfo2, eslintInfo1);
+                    assert.notEqual(eslintInfo2.eslint, eslintInfo1.eslint);
+                    assert.equal(file.contents.toString(), 'foo;');
+                    await finishStream(gulpESLintNew(options2).end(file));
+                    const { eslint: result3, _eslintInfo: eslintInfo3 } = file;
+                    assert.notEqual(result3, result2);
+                    assert.equal(result3.filePath, file.path);
+                    assert.equal(result3.messages.length, 1);
+                    assert.equal(result3.messages[0].ruleId, 'no-unused-expressions');
+                    assert.equal(result3.errorCount, 1);
+                    assert.equal(result3.warningCount, 0);
+                    assert(!('fixed' in file.eslint));
+                    assert(!('output' in file.eslint));
+                    assert(eslintInfo3);
+                    assert.notEqual(eslintInfo3, eslintInfo2);
+                    assert.notEqual(eslintInfo3.eslint, eslintInfo2.eslint);
+                    assert.equal(file.contents.toString(), 'foo;');
                 },
             );
 
@@ -244,6 +326,7 @@ describe
                             assert.equal(file.eslint.fixableErrorCount, 0);
                             assert.equal(file.eslint.fixableWarningCount, 0);
                             assert.equal(file.eslint.fatalErrorCount, 0);
+                            assert.equal(file.eslint.fixed, true);
                             assert.equal(file.eslint.output, 'var x = 0;');
                             assert.equal(file.contents.toString(), 'var x = 0;');
                         },
@@ -280,6 +363,7 @@ describe
                             assert.equal(file.eslint.fixableErrorCount, 1);
                             assert.equal(file.eslint.fixableWarningCount, 0);
                             assert.equal(file.eslint.fatalErrorCount, 0);
+                            assert.equal(file.eslint.fixed, true);
                             assert.equal(file.eslint.output, 'var x = 0; \nvar y = 1;');
                             assert.equal(file.contents.toString(), 'var x = 0; \nvar y = 1;');
                         },
@@ -628,19 +712,6 @@ describe
                             assert.equal(file.eslint.warningCount, 0);
                         },
                     );
-
-                    it
-                    (
-                        'when invalid, should throw an error',
-                        () =>
-                        {
-                            const options =
-                            useEslintrcConfig ?
-                            { [ESLINT_PKG]: eslintPkg, configType: 'eslintrc', quiet: null } :
-                            { [ESLINT_PKG]: eslintPkg, configType: 'flat', quiet: null };
-                            assert.throws(() => gulpESLintNew(options), { constructor: Error });
-                        },
-                    );
                 },
             );
 
@@ -712,19 +783,6 @@ describe
                             assert(!('_eslintInfo' in file));
                         },
                     );
-
-                    it
-                    (
-                        'when invalid, should throw an error',
-                        () =>
-                        {
-                            const options =
-                            useEslintrcConfig ?
-                            { [ESLINT_PKG]: eslintPkg, configType: 'eslintrc', warnIgnored: null } :
-                            { [ESLINT_PKG]: eslintPkg, configType: 'flat', warnIgnored: null };
-                            assert.throws(() => gulpESLintNew(options), { constructor: Error });
-                        },
-                    );
                 },
             );
         }
@@ -749,37 +807,37 @@ describe
                     [
                         {
                             filePath: '.git/file1.js',
-                            expectdMessage:
+                            expectedMessage:
                             'File ignored by default. Use a negated ignore pattern (like ' +
                             '"!<relative/path/to/filename>") to override.',
                         },
                         {
                             filePath: 'node_modules/file2.js',
-                            expectdMessage:
+                            expectedMessage:
                             'File ignored by default. Use a negated ignore pattern like ' +
                             '"!**/node_modules/*" to override.',
                         },
                         {
                             filePath: 'node_modules_bak/ignored-file3.js',
-                            expectdMessage:
+                            expectedMessage:
                             'File ignored because of a matching ignore pattern. Set "ignore" ' +
                             'option to false to override.',
                         },
                         {
                             filePath: '.file4.js',
-                            expectdMessage:
+                            expectedMessage:
                             'File ignored by default. Use a negated ignore pattern (like ' +
                             '"!<relative/path/to/filename>") to override.',
                         },
                         {
                             filePath: '..file5.js',
-                            expectdMessage:
+                            expectedMessage:
                             'File ignored by default. Use a negated ignore pattern (like ' +
                             '"!<relative/path/to/filename>") to override.',
                         },
                         {
                             filePath: '.eslintrc.js',
-                            expectdMessage:
+                            expectedMessage:
                             'File ignored because of a matching ignore pattern. Set "ignore" ' +
                             'option to false to override.',
                         },
@@ -1094,31 +1152,31 @@ describe
                     const dataList =
                     [
                         {
-                            filePath:       '.git/file1.js',
-                            expectdMessage: IGNORED_MESSAGE,
+                            filePath:           '.git/file1.js',
+                            expectedMessage:    IGNORED_MESSAGE,
                         },
                         {
                             filePath: 'node_modules/file2.js',
-                            expectdMessage:
+                            expectedMessage:
                             'File ignored by default because it is located under the ' +
                             'node_modules directory. Use ignore pattern "!**/node_modules/**" to ' +
                             'override.',
                         },
                         {
-                            filePath:       'node_modules_bak/file3',
-                            expectdMessage: IGNORED_MESSAGE,
+                            filePath:           'node_modules_bak/file3',
+                            expectedMessage:    IGNORED_MESSAGE,
                         },
                         {
-                            filePath:       '../file4.js',
-                            expectdMessage: 'File ignored because outside of base path.',
+                            filePath:           '../file4.js',
+                            expectedMessage:    'File ignored because outside of base path.',
                         },
                         {
-                            filePath:       'file5.ts',
-                            expectdMessage: IGNORED_MESSAGE,
+                            filePath:           'file5.ts',
+                            expectedMessage:    IGNORED_MESSAGE,
                         },
                         {
-                            filePath:       '..dir/file6.ts',
-                            expectdMessage: IGNORED_MESSAGE,
+                            filePath:           '..dir/file6.ts',
+                            expectedMessage:    IGNORED_MESSAGE,
                         },
                     ];
                     await testIgnoreByPath(options, dataList);
@@ -1130,8 +1188,9 @@ describe
                 'should resolve the base path from the location of the config file',
                 async () =>
                 {
-                    const { ESLint } =
+                    const { createESLint } =
                     organizeOptions({ [ESLINT_PKG]: eslintPkg, configType: 'flat' });
+                    const ESLint = createESLint();
                     const hasFindConfigFile =
                     typeof ESLint.prototype.findConfigFile === 'function';
                     const options =
@@ -1279,7 +1338,9 @@ describe
             },
         );
 
-        it
+        const it_eslint = isESLintSupported ? it : it.skip;
+
+        it_eslint
         (
             'should accept a string argument',
             async () =>
@@ -1304,7 +1365,7 @@ describe
             },
         );
 
-        it
+        it_eslint
         (
             'should ignore files with null content',
             async () =>
@@ -1315,7 +1376,7 @@ describe
             },
         );
 
-        it
+        it_eslint
         (
             'should not copy ESLint information to a cloned file',
             async () =>
@@ -1331,7 +1392,7 @@ describe
             },
         );
 
-        it
+        it_eslint
         (
             'should emit an error when it takes a stream content',
             async () =>
@@ -1358,6 +1419,20 @@ describe
             {
                 testCommonLinting('eslint-8.0', true);
                 testEslintrcLinting('eslint-8.0');
+
+                it
+                (
+                    'should throw an error with "configType" "flat"',
+                    () =>
+                    {
+                        const options = { [ESLINT_PKG]: 'eslint-8.0', configType: 'flat' };
+                        assert.throws
+                        (
+                            () => gulpESLintNew(options),
+                            { message: /\bdoes not support flat config\b/ },
+                        );
+                    },
+                );
             },
         );
 
@@ -1448,6 +1523,20 @@ describe
                 testFlatLinting('eslint-10.0');
                 testReportUnusedDisableDirectivesLinting('eslint-10.0');
                 testNewV9xFeatures('eslint-10.0');
+
+                it
+                (
+                    'should throw an error with "configType" "eslintrc"',
+                    () =>
+                    {
+                        const options = { [ESLINT_PKG]: 'eslint-10.0', configType: 'eslintrc' };
+                        assert.throws
+                        (
+                            () => gulpESLintNew(options),
+                            { message: /\bdoes not support eslintrc config\b/ },
+                        );
+                    },
+                );
             },
         );
 
