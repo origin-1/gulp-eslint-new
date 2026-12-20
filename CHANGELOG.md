@@ -1,3 +1,21 @@
+<a name="3.0.0"></a>
+## [3.0.0](https://github.com/origin-1/gulp-eslint-new/releases/tag/3.0.0) (2026-12-20)
+
+* When autofix is enabled, messages filtered out by `quiet` are no longer fixed.
+* The `quiet` option now also filters suppressed messages and the warning for an ignored file.
+* A `quiet` callback function is now called with the lint message as its only argument.
+* TypeScript support now requires TypeScript 5.0 or later and ESLint 9.10 or later.
+* Removed the deprecated types `gulpESLintNew.FormatterContext` and `gulpESLintNew.ResultsMeta` in favor of the new `gulpESLintNew.LintResultData` and ESLint's own `ESLint.ResultsMeta` respectively.
+* `gulpESLintNew.fix` now preserves the `cwd` property of fixed files and updates their modification time on disk.
+* `gulpESLintNew.fix` now emits files in the same order as it receives them.
+* Warning messages for ignored files have been fixed to more closely match ESLint's, for both flat and legacy config.
+* The lint result of an ignored file now includes the property `usedDeprecatedRules`, and its warning message includes the properties `ruleId` and, in ESLint ≥ 8.41 and < 10, `nodeType`.
+* Ignored files no longer retain the lint results of a previous `gulpESLintNew` call.
+* Improved TypeScript type declarations.
+* The warning about files linted without the option `fix` is now printed without styling when colors are not supported or are disabled with `--no-color`.
+* Improved error handling.
+* Improved documentation.
+
 <a name="2.6.2"></a>
 ## [2.6.2](https://github.com/origin-1/gulp-eslint-new/releases/tag/2.6.2) (2026-03-20)
 
@@ -23,7 +41,7 @@ ESLint 10 is now supported.
 <a name="2.4.0"></a>
 ## [2.4.0](https://github.com/origin-1/gulp-eslint-new/releases/tag/2.4.0) (2024-10-28)
 
-* TypeScript < 5.0 is no longer supported.
+* TypeScript < 4.8 is no longer supported.
 * Improved TypeScript type declarations.
 
 <a name="2.3.0"></a>
